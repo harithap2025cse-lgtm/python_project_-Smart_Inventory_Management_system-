@@ -7,24 +7,6 @@ class ProductForm(forms.ModelForm):
         model = Product
         fields = '__all__'
 
-    def clean_quantity(self):
-        qty = self.cleaned_data['quantity']
-        if qty < 0:
-            raise forms.ValidationError("Quantity cannot be negative ❌")
-        return qty
-
-    def clean_price(self):
-        price = self.cleaned_data['price']
-        if price < 0:
-            raise forms.ValidationError("Price cannot be negative ❌")
-        return price
-
-    def clean_reorder_level(self):
-        rl = self.cleaned_data['reorder_level']
-        if rl < 0:
-            raise forms.ValidationError("Reorder level cannot be negative ❌")
-        return rl
-
 
 class OrderForm(forms.ModelForm):
     class Meta:

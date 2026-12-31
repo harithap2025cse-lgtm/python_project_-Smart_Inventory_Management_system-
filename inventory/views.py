@@ -4,17 +4,50 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib import messages
+from django.contrib.auth.forms import UserCreationForm
+from django.db import transaction
+from django.db.models import F, ProtectedError
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from functools import wraps
 
 from .models import Product, Order
 from .forms import ProductForm, OrderForm
-from collections import defaultdict
-import json
+
+
+def admin_required(view):
+    @wraps(view)
+    @login_required
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_superuser:
+            return HttpResponse("Unauthorized", status=403)
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+def home_name(user):
+    return 'admin_dashboard' if user.is_superuser else 'user_dashboard'
+
+
+def home(request):
+    return redirect(home_name(request.user) if request.user.is_authenticated else 'login')
+
+
+def dashboard_context():
+    products = list(Product.objects.all())
+    return {
+        'products': products,
+        'names': [p.name for p in products],
+        'quantities': [p.quantity for p in products],
+        'total_stock': sum(p.quantity for p in products),
+        'low_stock': sum(p.is_low for p in products),
+    }
 
 
 # 🔐 LOGIN
 def user_login(request):
     if request.user.is_authenticated:
-        return redirect('admin_dashboard' if request.user.is_superuser else 'user_dashboard')
+        return redirect(home_name(request.user))
 
     if request.method == 'POST':
         user = authenticate(
@@ -25,7 +58,7 @@ def user_login(request):
 
         if user:
             login(request, user)
-            return redirect('admin_dashboard' if user.is_superuser else 'user_dashboard')
+            return redirect(home_name(user))
         else:
             return render(request, 'login.html', {'error': 'Invalid credentials'})
 
@@ -33,6 +66,7 @@ def user_login(request):
 
 
 # 🚪 LOGOUT
+@require_POST
 @login_required
 def user_logout(request):
     logout(request)
@@ -40,49 +74,20 @@ def user_logout(request):
 
 
 # 👑 ADMIN DASHBOARD
-@login_required
+@admin_required
 def admin_dashboard(request):
-    if not request.user.is_superuser:
-        return HttpResponse("Unauthorized", status=403)
-
-    products = Product.objects.all()
-    names = [p.name for p in products]
-    quantities = [p.quantity for p in products]
-
-    return render(request, 'admin_dashboard.html', {
-        'products': products,
-        'names': names,
-        'quantities': quantities,
-        'total_stock': sum(quantities),
-        'low_stock': sum(1 for p in products if p.quantity < p.reorder_level),
-        'is_admin': True
-    })
+    return render(request, 'admin_dashboard.html', dashboard_context())
 
 
 # 👤 USER DASHBOARD
 @login_required
 def user_dashboard(request):
-    products = Product.objects.all()
-
-    names = [p.name for p in products]
-    quantities = [p.quantity for p in products]
-
-    return render(request, 'user_dashboard.html', {
-        'products': products,
-        'names': names,
-        'quantities': quantities,
-        'total_stock': sum(quantities),
-        'low_stock': sum(1 for p in products if p.quantity < p.reorder_level),
-        'is_admin': False
-    })
+    return render(request, 'user_dashboard.html', dashboard_context())
 
 
 # ➕ ADD PRODUCT
-@login_required
+@admin_required
 def add_product(request):
-    if not request.user.is_superuser:
-        return HttpResponse("Unauthorized", status=403)
-
     form = ProductForm(request.POST or None)
 
     if form.is_valid():
@@ -94,11 +99,8 @@ def add_product(request):
 
 
 # ✏️ UPDATE PRODUCT
-@login_required
+@admin_required
 def update_product(request, id):
-    if not request.user.is_superuser:
-        return HttpResponse("Unauthorized", status=403)
-
     product = get_object_or_404(Product, id=id)
     form = ProductForm(request.POST or None, instance=product)
 
@@ -111,38 +113,32 @@ def update_product(request, id):
 
 
 # ❌ DELETE PRODUCT
-@login_required
+@require_POST
+@admin_required
 def delete_product(request, id):
-    if not request.user.is_superuser:
-        return HttpResponse("Unauthorized", status=403)
-
-    get_object_or_404(Product, id=id).delete()
-    messages.success(request, "🗑️ Product deleted!")
+    try:
+        get_object_or_404(Product, id=id).delete()
+        messages.success(request, "🗑️ Product deleted!")
+    except ProtectedError:
+        messages.error(request, "Cannot delete: this product has orders.")
     return redirect('inventory_page')
 
 
 # 🧾 SIGNUP
 def user_signup(request):
-    if request.method == 'POST':
-        username = request.POST.get('username')
-        password = request.POST.get('password')
-        role = request.POST.get('role')
+    is_admin = request.user.is_superuser
+    form = UserCreationForm(request.POST or None)
 
-        if User.objects.filter(username=username).exists():
-            return render(request, 'signup.html', {'error': 'Username already exists'})
-
-        user = User.objects.create_user(username=username, password=password)
-
-        # 🔐 Secure admin creation
-        if role == "admin" and request.user.is_authenticated and request.user.is_superuser:
-            user.is_superuser = True
-            user.is_staff = True
-
+    if form.is_valid():
+        user = form.save(commit=False)
+        # only an existing admin can create another admin
+        if is_admin and request.POST.get('role') == 'admin':
+            user.is_superuser = user.is_staff = True
         user.save()
         messages.success(request, "🎉 Account created successfully!")
-        return redirect('login')
+        return redirect(home_name(request.user) if request.user.is_authenticated else 'login')
 
-    return render(request, 'signup.html')
+    return render(request, 'signup.html', {'form': form})
 
 
 # 📦 INVENTORY
@@ -151,7 +147,7 @@ def inventory_page(request):
     products = Product.objects.all()
 
     # ✅ get unique categories
-    categories = Product.objects.values_list('category', flat=True).distinct()
+    categories = Product.objects.values_list('category', flat=True).order_by('category').distinct()
 
     return render(request, 'inventory.html', {
         'products': products,
@@ -160,101 +156,61 @@ def inventory_page(request):
 
 
 # 🛒 ORDERS LIST
-@login_required
+@admin_required
 def orders(request):
-    if not request.user.is_superuser:
-        return HttpResponse("Unauthorized", status=403)
-
-    orders = Order.objects.all().order_by('-date')
-
-    total_sales = 0
-
-    for o in orders:
-        o.total_price = o.product.price * o.quantity
-        total_sales += o.total_price
-
+    order_list = Order.objects.select_related('product').order_by('-date')
     return render(request, 'orders.html', {
-        'orders': orders,
-        'total_sales': total_sales
+        'orders': order_list,
+        'total_sales': sum(o.total_price for o in order_list),
     })
 
 
 # ❌ DELETE ORDER
-@login_required
+@require_POST
+@admin_required
 def delete_order(request, id):
-    if not request.user.is_superuser:
-        return HttpResponse("Unauthorized", status=403)
-
-    order = get_object_or_404(Order, id=id)
-
-    order.product.quantity += order.quantity
-    order.product.save()
-
-    order.delete()
+    with transaction.atomic():
+        order = get_object_or_404(Order.objects.select_for_update(), id=id)
+        Product.objects.filter(pk=order.product_id).update(quantity=F('quantity') + order.quantity)
+        order.delete()
     messages.success(request, "🗑️ Order deleted & stock restored!")
-
     return redirect('orders')
 
 
 # 📊 REPORTS
-@login_required
+@admin_required
 def reports(request):
-    orders = Order.objects.all()
+    raw_orders = [{
+        'name': o.product.name,
+        'quantity': o.quantity,
+        'price': float(o.unit_price),
+        'date': timezone.localtime(o.date).strftime('%Y-%m-%d'),
+    } for o in Order.objects.select_related('product')]
 
-    # 🔵 Grouped product data
-    product_data = defaultdict(int)
+    return render(request, 'reports.html', {'raw_orders': raw_orders})
 
-    for o in orders:
-        product_data[o.product.name] += o.quantity
-
-    names = list(product_data.keys())
-    quantities = list(product_data.values())
-
-    # 📅 Raw data for filtering
-    raw_orders = []
-    months_set = set()
-
-    for o in orders:
-        month = o.date.strftime("%b %Y")
-        months_set.add(month)
-
-        raw_orders.append({
-            "name": o.product.name,
-            "quantity": o.quantity,
-            "price": float(o.product.price),
-            "date": o.date.strftime("%Y-%m-%d"),
-            "month": month
-        })
-
-    total_sales = sum(o.product.price * o.quantity for o in orders)
-
-    return render(request, 'reports.html', {
-        'names': names,
-        'quantities': quantities,
-        'months': list(months_set),
-        'raw_orders': json.dumps(raw_orders),
-        'total_sales': total_sales
-    })
 
 # ➕ CREATE ORDER
-@login_required
+@admin_required
 def create_order(request):
     form = OrderForm(request.POST or None)
 
     if form.is_valid():
         order = form.save(commit=False)
-        product = order.product
+        with transaction.atomic():
+            # checks and deducts in one query, so two orders cannot oversell
+            updated = Product.objects.filter(
+                pk=order.product_id, quantity__gte=order.quantity
+            ).update(quantity=F('quantity') - order.quantity)
+            if updated:
+                order.unit_price = order.product.price
+                order.save()
 
-        if order.quantity > 0 and product.quantity >= order.quantity:
-            product.quantity -= order.quantity
-            product.save()
-            order.save()
-
+        if updated:
             messages.success(request, "✅ Order placed successfully!")
             return redirect('orders')
-        else:
-            messages.error(request, "❌ Not enough stock!")
-            return redirect('create_order')
+        messages.error(request, "❌ Not enough stock!")
+        return redirect('create_order')
 
     return render(request, 'create_order.html', {
         'form': form,

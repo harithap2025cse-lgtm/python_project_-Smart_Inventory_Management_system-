@@ -48,7 +48,7 @@
 
     {% if products %}
         {% for p in products %}
-        <tr class="product-row {% if p.quantity < p.reorder_level %}low-stock low-row{% endif %}"
+        <tr class="product-row {% if p.is_low %}low-stock low-row{% endif %}"
             data-name="{{ p.name }}"
             data-category="{{ p.category }}"
             data-quantity="{{ p.quantity }}">
@@ -56,7 +56,7 @@
             <td>{{ p.name }}</td>
             <td>{{ p.category }}</td>
 
-            <td class="{% if p.quantity < p.reorder_level %}low{% endif %}">
+            <td class="{% if p.is_low %}low{% endif %}">
                 {{ p.quantity }}
             </td>
 

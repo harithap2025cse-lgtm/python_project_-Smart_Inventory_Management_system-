@@ -2,6 +2,8 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Dashboard{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
@@ -51,7 +53,7 @@
                 <span class="role">
                     {% if request.user.is_superuser %}Admin{% else %}User{% endif %}
                 </span>
-                | <a href="{% url 'logout' %}" class="logout">Logout</a>
+                | <form method="POST" action="{% url 'logout' %}" class="inline">{% csrf_token %}<button class="logout">Logout</button></form>
             </div>
         </div>
 
@@ -78,22 +80,16 @@
     <div style="background:white; padding:20px; border-radius:10px; width:300px; margin:15% auto; text-align:center;">
         <p>⚠️ Are you sure you want to delete?</p>
 
-        <button onclick="confirmYes()" class="btn delete">Yes</button>
+        <form id="deleteForm" method="POST" class="inline">{% csrf_token %}<button class="btn delete">Yes</button></form>
         <button onclick="confirmNo()" class="btn edit">Cancel</button>
     </div>
 </div>
 
 <!-- 🔥 DELETE SCRIPT -->
 <script>
-let deleteUrl = "";
-
 function showDeleteModal(url) {
-    deleteUrl = url;
+    document.getElementById("deleteForm").action = url;
     document.getElementById("deleteModal").style.display = "block";
-}
-
-function confirmYes() {
-    window.location.href = deleteUrl;
 }
 
 function confirmNo() {

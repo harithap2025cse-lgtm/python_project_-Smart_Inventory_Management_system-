@@ -284,3 +284,14 @@ form p {
         gap: 10px;
     }
 }
+* { box-sizing: border-box; }
+.inline { display: inline; }
+.inline input { width: auto; }
+.inline .logout { background: none; border: 0; cursor: pointer; font: inherit; }
+.sidebar { min-height: 100vh; height: auto; flex-shrink: 0; }
+.main { min-width: 0; }
+.table-box { overflow-x: auto; }
+@media (max-width: 768px) {
+    .layout { flex-direction: column; }
+    .sidebar { width: 100%; min-height: 0; }
+}

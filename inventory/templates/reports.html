@@ -7,7 +7,7 @@
 <!-- 💰 TOTAL SALES -->
 <div class="card">
     <h3>Total Sales</h3>
-    <h2 style="color:green;">₹ <span id="totalSales">{{ total_sales }}</span></h2>
+    <h2 style="color:green;">₹ <span id="totalSales">0</span></h2>
 </div>
 
 <div style="display:flex; gap:10px; margin-bottom:10px; align-items:center;">
@@ -37,11 +37,12 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{{ raw_orders|json_script:"raw-orders" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
 <script>
 
-const rawData = JSON.parse('{{ raw_orders|escapejs }}');
+const rawData = JSON.parse(document.getElementById("raw-orders").textContent);
 let barChart;
 
 // 🔄 SHOW/HIDE INPUT
@@ -67,7 +68,7 @@ function updateChart(data) {
     const names = sorted.map(x=>x[0]);
     const quantities = sorted.map(x=>x[1]);
 
-    document.getElementById("totalSales").innerText = total;
+    document.getElementById("totalSales").innerText = total.toFixed(2);
 
     if (barChart) barChart.destroy();
 
@@ -80,7 +81,8 @@ function updateChart(data) {
                 data: quantities,
                 backgroundColor: '#f39c12'
             }]
-        }
+        },
+        options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
     });
 }
 

@@ -44,15 +44,15 @@
 <div class="box">
     <h2>Signup</h2>
 
-    {% if error %}
-        <p class="error">{{ error }}</p>
-    {% endif %}
+    {{ form.non_field_errors }}
+    {% for field in form %}{% for e in field.errors %}<p class="error">{{ e }}</p>{% endfor %}{% endfor %}
 
     <form method="POST">
         {% csrf_token %}
 
         <input type="text" name="username" placeholder="Username" required>
-        <input type="password" name="password" placeholder="Password" required>
+        <input type="password" name="password1" placeholder="Password (min 8 characters)" required>
+        <input type="password" name="password2" placeholder="Confirm password" required>
 
         <select name="role">
             <option value="user">User</option>

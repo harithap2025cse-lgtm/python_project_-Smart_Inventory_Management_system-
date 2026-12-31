@@ -3,15 +3,15 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'your-secret-key'
+SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-only-key-change-in-production')
 
 ROOT_URLCONF = 'smart_inventory.urls'
 
 WSGI_APPLICATION = 'smart_inventory.wsgi.application'
 
-DEBUG = True
+DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '127.0.0.1,localhost').split(',')
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -56,6 +56,7 @@ DATABASES = {
     }
 }
 
+
 STATIC_URL = '/static/'
 
 STATICFILES_DIRS = [
@@ -64,3 +65,13 @@ STATICFILES_DIRS = [
 
 LOGIN_URL = '/login/'
 LOGIN_REDIRECT_URL = '/'
+
+TIME_ZONE = 'Asia/Kolkata'
+USE_TZ = True
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'django.contrib.auth.password_validation.' + name}
+    for name in ('UserAttributeSimilarityValidator', 'MinimumLengthValidator',
+                 'CommonPasswordValidator', 'NumericPasswordValidator')
+]

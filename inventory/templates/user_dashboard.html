@@ -42,7 +42,7 @@
         </tr>
 
         {% for p in products %}
-        <tr>
+        <tr class="product-row {% if p.is_low %}low-row{% endif %}">
             <td>{{ p.name }}</td>
             <td>{{ p.category }}</td>
             <td>{{ p.quantity }}</td>
@@ -53,13 +53,15 @@
 </div>
 
 <!-- 🔥 SAME CHART SCRIPT AS ADMIN -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{{ names|json_script:"names" }}
+{{ quantities|json_script:"quantities" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
 
-    const names = {{ names|safe }};
-    const quantities = {{ quantities|safe }};
+    const names = JSON.parse(document.getElementById("names").textContent);
+    const quantities = JSON.parse(document.getElementById("quantities").textContent);
 
     if (!names.length) return;
 
@@ -93,6 +95,15 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
+});
+</script>
+
+<script>
+document.getElementById("searchInput").addEventListener("input", function () {
+    const value = this.value.toLowerCase();
+    document.querySelectorAll(".product-row").forEach(row => {
+        row.style.display = row.innerText.toLowerCase().includes(value) ? "" : "none";
+    });
 });
 </script>
 

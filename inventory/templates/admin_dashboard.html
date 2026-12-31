@@ -1,39 +1,7 @@
-{% load static %}
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Dashboard</title>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-</head>
+{% extends 'base.html' %}
 
-<body>
-
-<div class="layout">
-
-    <!-- Sidebar -->
-    <div class="sidebar">
-        <h2>Inventmanage</h2>
-
-        <a href="{% url 'admin_dashboard' %}" class="active">Dashboard</a>
-        <a href="{% url 'inventory_page' %}">Inventory</a>
-        <a href="{% url 'orders' %}">Orders</a>
-        <a href="{% url 'reports' %}">Reports</a>
-    </div>
-
-    <!-- Main -->
-    <div class="main">
-
-        <!-- Topbar -->
-        <div class="topbar">
-            <div class="profile">
-                👤 {{ request.user.username }}
-                <span class="role">Admin</span>
-                | <a href="{% url 'logout' %}" class="logout">Logout</a>
-            </div>
-        </div>
-
-        <!-- Cards -->
+{% block content %}
+<!-- Cards -->
         <div class="cards">
             <div class="card">
                 Current Stock<br><b>{{ total_stock }}</b>
@@ -78,10 +46,10 @@
 
                 {% if products %}
                     {% for p in products %}
-                    <tr class="product-row {% if p.quantity < p.reorder_level %}low-row{% endif %}">
+                    <tr class="product-row {% if p.is_low %}low-row{% endif %}">
                         <td>{{ p.name }}</td>
                         <td>{{ p.category }}</td>
-                        <td class="{% if p.quantity < p.reorder_level %}low{% endif %}">
+                        <td class="{% if p.is_low %}low{% endif %}">
                             {{ p.quantity }}
                         </td>
                         <td>{{ p.price }}</td>
@@ -96,15 +64,15 @@
             </table>
         </div>
 
-    </div>
-</div>
-
+{{ names|json_script:"names" }}
+{{ quantities|json_script:"quantities" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <!-- Charts Script -->
 <script>
 document.addEventListener("DOMContentLoaded", function () {
 
-    const names = {{ names|safe }};
-    const quantities = {{ quantities|safe }};
+    const names = JSON.parse(document.getElementById("names").textContent);
+    const quantities = JSON.parse(document.getElementById("quantities").textContent);
 
     if (!names.length) return;
 
@@ -145,5 +113,4 @@ document.getElementById("searchInput").addEventListener("keyup", function () {
 });
 </script>
 
-</body>
-</html>
+{% endblock %}
